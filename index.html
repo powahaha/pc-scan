@@ -694,7 +694,7 @@
     <div class="hrow">
       <h1 id="appTitle">สแกนเบิก-รับ วัสดุสิ้นเปลือง</h1>
       <span class="plant">โรงงาน 1</span>
-      <span class="ver" id="appVer">v2.12</span>
+      <span class="ver" id="appVer">v2.13</span>
       <a class="homebtn" id="homeBtn" hidden href="#">← เมนูหลัก</a>
       <button class="setbtn" id="setBtn" title="ตั้งค่า">ตั้งค่า</button>
     </div>
@@ -727,7 +727,7 @@
         <label class="li-meta" style="display:flex; gap:6px; align-items:center; margin-top:6px"><input type="checkbox" id="bulkOver" style="width:auto; min-height:0"> ทับรูปเดิม (ปกติข้ามของที่มีรูปแล้ว)</label>
         <div class="note" id="bulkState" style="margin-top:6px"></div>
       </div>
-      <div class="note" style="margin-top:10px">เวอร์ชัน 2.12 · อัปเดต 24/11/2026</div>
+      <div class="note" style="margin-top:10px">เวอร์ชัน 2.13 · อัปเดต 01/12/2026</div>
     </div>
   </header>
 
@@ -4540,8 +4540,53 @@
     }
     return out;
   }
+  // v2.13 ใบ PO ที่ OCR อ่าน "จำนวน หน่วย" เป็นหลักแต่ละบรรทัด แล้วราคา/ยอดกระจัดกระจาย (เช่น PO2611081 TOPSUN: "Quantity 20.00 LITRE", "64.00 108.00")
+  // → ใช้ "จำนวน+หน่วย" เป็นตัวแบ่งบรรทัด · ชื่อ = ข้อความก่อนหน้าแต่ละจุด · ราคา/ยอด = จับคู่ด้วยเลขคณิต (จำนวน × ราคา = ยอด)
+  function parsePOBlock(text){
+    var raw = String(text || '').replace(/\\([*_!"'#])/g, '$1').replace(/\r/g, '');
+    var T = raw.split('\n').map(function(x){ return x.replace(/^\*\*|\*\*$/g, '').replace(/\|/g, ' ').trim(); }).filter(Boolean);
+    var di = -1, i; for (i = 0; i < T.length; i++) if (/Item\s*\/?\s*Description/i.test(T[i])){ di = i; break; }
+    if (di < 0) return [];
+    var st = di; for (i = di; i >= 0 && i >= di - 6; i--) if (/^No\.?$/i.test(T[i])){ st = i; break; }
+    var unitOk = function(u){ u = String(u || '').replace(/\.$/, ''); return UNIT_RE.test(u) || /^(LITRES?|LITERS?|CANS?|DRUMS?|SETS?)$/i.test(u); };
+    var items = [], names = [], pool = [], NUM = /^[\d,]+\.\d{2}$/;
+    for (i = st + 1; i < T.length; i++){
+      var t = T[i].replace(/^.*Item\s*\/?\s*Description\s*/i, '').replace(/^(Quantity|No\.?)\s*:?\s*/i, '').trim();
+      if (!t) continue;
+      if (/^(Already|Remark|Sub\s*total|Delivery|RECEIVED|Less\b|\(?[A-Z ]*BAHT|\(?[A-Z ]*THOUSAND)/i.test(t)) break;
+      if (/^(Unit\s*Price|Amount|Quantity)$/i.test(t)) continue;
+      var q = t.match(/^(.*?)\s*([\d,]+\.\d{2})\s+([A-Za-zก-๙.]{1,8})$/);
+      if (q && unitOk(q[3])){
+        q[1].split(/\s+/).forEach(function(p){ if (NUM.test(p)) pool.push(prNum(p)); });
+        items.push({names: names, q: prNum(q[2]), u: q[3].toUpperCase().replace(/\.$/, '')}); names = []; continue;
+      }
+      var parts = t.split(/\s+/);
+      if (parts.every(function(p){ return NUM.test(p); })){ parts.forEach(function(p){ pool.push(prNum(p)); }); continue; }
+      if (/^\d{1,3}$/.test(t) || /^[A-Za-z]{1,3}$/.test(t)) continue;      // เลขบรรทัด / ตัวอักษรขยะ (EQ, TO)
+      names.push(t.replace(/^\d{1,2}\s+(?=\D)/, ''));
+    }
+    if (!items.length) return [];
+    var used = {};
+    return items.map(function(it, j){
+      var p = null, a = null;
+      for (var x = 0; x < pool.length && p == null; x++){ if (used[x]) continue;
+        for (var y = 0; y < pool.length; y++){ if (y === x || used[y]) continue; if (Math.abs(it.q * pool[x] - pool[y]) < 0.05){ p = pool[x]; a = pool[y]; used[x] = used[y] = 1; break; } } }
+      var nm = it.names.filter(function(n, k){ return !it.names.some(function(o, kk){ return kk !== k && o.length > n.length && o.toLowerCase().indexOf(n.toLowerCase()) === 0; }); });   // "PRETON R-271C" + "PRETON R-271C (1 Drum)" → เอาตัวยาว
+      var l = {ln: j + 1, code: '', desc: nm.join(' ').trim(), qty: it.q, unit: it.u, price: p, total: a, flags: []};
+      if (p == null) l.flags.push('อ่านราคาไม่ได้ — ใส่ราคาเอง');
+      return l;
+    });
+  }
+  function poOk(ls){ return (ls || []).filter(function(l){ return l.qty != null && l.price != null && l.total != null && l.unit && Math.abs(l.qty * l.price - l.total) < 0.05; }).length; }
   function parseDoc(text){ var k = docKind(text);
-    if (k === 'PO'){ var po = parsePO(text); if (!po.lines.length){ var lb = parsePOLabeled(text); if (lb.length){ po.lines = lb; po.warn = po.warn.filter(function(w){ return !/หาตาราง|หาบรรทัด/.test(w); }); } } return po; } if (k === 'TAX') return parseTax(text); if (k === 'PR'){ var d = parsePR(text); d.kind = 'PR'; return d; } return parseLinde(text); }
+    if (k === 'PO'){ var po = parsePO(text); if (!po.lines.length){ var lb = parsePOLabeled(text); if (lb.length){ po.lines = lb; po.warn = po.warn.filter(function(w){ return !/หาตาราง|หาบรรทัด/.test(w); }); } }
+      var bk = parsePOBlock(text), bs = bk.reduce(function(a, l){ return a + (l.total || 0); }, 0), ps = po.lines.reduce(function(a, l){ return a + (l.total || 0); }, 0);
+      var subOk = function(s){ return po.sub != null && Math.abs(po.sub - s) < 0.05; };
+      if (bk.length && (poOk(bk) > poOk(po.lines) || (poOk(bk) === poOk(po.lines) && poOk(bk) === bk.length && subOk(bs) && !subOk(ps)))){   // v2.13 ใช้ตัวอ่านแบบ "จำนวน+หน่วย" ถ้าเลขลงตัวกว่า
+        po.lines = bk; po.warn = po.warn.filter(function(w){ return !/หาตาราง|หาบรรทัด|ชื่อของบางบรรทัด|ยอดรวมทุกบรรทัด/.test(w); });
+        if (po.sub != null && !subOk(bs)) po.warn.push('ยอดรวมทุกบรรทัด (' + bs.toFixed(2) + ') ไม่ตรงกับ Subtotal ในใบ (' + po.sub.toFixed(2) + ') — อาจอ่านตกหล่น หรือในใบเขียนแก้');
+      }
+      return po; } if (k === 'TAX') return parseTax(text); if (k === 'PR'){ var d = parsePR(text); d.kind = 'PR'; return d; } return parseLinde(text); }
 
   /* ================= v1.71–1.72 ทะเบียนของใช้ (เครื่องมือไฟฟ้า / เครื่องมือช่าง) — แท็บ "ของใช้" PC เท่านั้น =================
    * รายการแยกตามไลน์ (แผนก) + มูลค่ารวม → แตะเข้าไปดูรายละเอียด: รูป ราคา เข้าไลน์เมื่อ อายุใช้งาน ค่าซ่อมสะสม
