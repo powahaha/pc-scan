@@ -694,7 +694,7 @@
     <div class="hrow">
       <h1 id="appTitle">สแกนเบิก-รับ วัสดุสิ้นเปลือง</h1>
       <span class="plant">โรงงาน 1</span>
-      <span class="ver" id="appVer">v2.13</span>
+      <span class="ver" id="appVer">v2.14</span>
       <a class="homebtn" id="homeBtn" hidden href="#">← เมนูหลัก</a>
       <button class="setbtn" id="setBtn" title="ตั้งค่า">ตั้งค่า</button>
     </div>
@@ -727,7 +727,7 @@
         <label class="li-meta" style="display:flex; gap:6px; align-items:center; margin-top:6px"><input type="checkbox" id="bulkOver" style="width:auto; min-height:0"> ทับรูปเดิม (ปกติข้ามของที่มีรูปแล้ว)</label>
         <div class="note" id="bulkState" style="margin-top:6px"></div>
       </div>
-      <div class="note" style="margin-top:10px">เวอร์ชัน 2.13 · อัปเดต 01/12/2026</div>
+      <div class="note" style="margin-top:10px">เวอร์ชัน 2.14 · อัปเดต 02/12/2026</div>
     </div>
   </header>
 
@@ -4250,6 +4250,28 @@
         toks.forEach(function(tk){ if (amts.length >= descs.length) return; var ns = tk.split(/\s+/).map(prNum);
           if (ns.length === descs.length && ns.every(function(x){ return x !== null; }) && ns.every(function(x, i){ return qtys[i] == null || !prices[i] || Math.abs(qtys[i] * prices[i].p - x) < 0.05; })) amts = ns; });
       }
+      /* v2.14 อินวอยซ์ Linde ที่ OCR เอาที่อยู่ "ส่งสินค้า" มาไว้ใต้หัว DESCRIPTION (INV-09160002) → ชื่อของจริงอยู่หลังรหัสสินค้า (241-30)
+         หาชื่อสินค้าใหม่จากหลังรหัสสินค้า · ราคาจาก UNIT PRICE · ยอดจากบรรทัดตัวเลขที่ ÷ ราคา ลงตัว → จำนวน = ยอด ÷ ราคา (ไม่เดาถังคืน) */
+      if (!descs.some(function(d){ return LPROD.test(d); })){
+        var s0 = toks.findIndex(function(t){ return !!matCode(t); }), nd2 = [];
+        for (var b2 = s0 >= 0 ? s0 : 0; b2 < toks.length; b2++){
+          var tk2 = toks[b2];
+          if (/TOTAL\s*BEFORE|INVOICE\s*TOTAL|Billing\s*Document|หมายเหตุ/i.test(tk2) && nd2.length) break;
+          if (LPROD.test(tk2) && !/CYL\.?\s*RET|Billing|Document/i.test(tk2) && !/^\d/.test(tk2) && !/^(CYL|KG|M3|GAS|UOM|PCS)[\s.|:]*$/i.test(tk2)) nd2.push(tk2);
+        }
+        if (nd2.length){
+          descs = nd2; out.rtn = null; out.warn = out.warn.filter(function(w){ return !/ถังเปล่าคืน/.test(w); });
+          prices = []; var u3 = raw.search(/UNIT\s*PRICE/i), re3 = /(\d[\d,]*\.\d{2})\s*\|?\s*\n?\s*([A-Z]{2,4})\b(?!\.?\s*RET)/g, m3, seg3 = raw.slice(u3 >= 0 ? u3 : 0).replace(/UOM|DISC|VAT|UNIT PRICE/gi, ' ');
+          while ((m3 = re3.exec(seg3)) && prices.length < descs.length) prices.push({p:prNum(m3[1]), u:m3[2].toUpperCase()});
+          amts = [];
+          toks.forEach(function(tk){ if (amts.length) return; var ns = tk.split(/\s+/).map(prNum);
+            if (ns.length === descs.length && ns.every(function(x, i){ var r = x != null && prices[i] && prices[i].p > 0 ? x / prices[i].p : 0; return r >= 1 && Math.abs(r - Math.round(r)) < 0.001; })) amts = ns; });
+          if (!amts.length && descs.length === 1){ var u0 = prices[0] && prices[0].p; toks.some(function(tk){ var x = prNum(tk), r = x != null && u0 ? x / u0 : 0; if (x > u0 && Math.abs(r - Math.round(r)) < 0.001){ amts = [x]; return true; } }); }
+          qtys = descs.map(function(d, i){ return amts[i] != null && prices[i] && prices[i].p > 0 ? Math.round(amts[i] / prices[i].p * 1000) / 1000 : null; });
+        }
+      }
+      var JUNK = /SHIP\s*TO|BILL\s*TO|ADDRESS|เลขประจ|ศูนย์บริการ|หมู่\s*\d|บจ\.|ต[ำํ]+าบล|อ[ำํ]+าเภอ|จ\.ชลบุรี/i;   // v2.14 ตัดที่อยู่ที่ OCR ต่อท้ายรายการ (INV-09150252)
+      while (descs.length > 1 && JUNK.test(descs[descs.length - 1]) && !LPROD.test(descs[descs.length - 1]) && descs.some(function(d){ return LPROD.test(d); })) descs.pop();
       descs.forEach(function(d, k){
         var l = {ln:k + 1, code: mats[k] || (k === 0 ? mats[0] || '' : ''), desc:d, qty: qtys[k] != null ? qtys[k] : null, unit: prices[k] ? prices[k].u : 'CYL',
                  price: prices[k] ? prices[k].p : null, total: amts[k] != null ? amts[k] : null, flags:[]};
