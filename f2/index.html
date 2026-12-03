@@ -694,7 +694,7 @@
     <div class="hrow">
       <h1 id="appTitle">สแกนเบิก-รับ วัสดุสิ้นเปลือง</h1>
       <span class="plant">โรงงาน 1</span>
-      <span class="ver" id="appVer">v2.14</span>
+      <span class="ver" id="appVer">v2.15</span>
       <a class="homebtn" id="homeBtn" hidden href="#">← เมนูหลัก</a>
       <button class="setbtn" id="setBtn" title="ตั้งค่า">ตั้งค่า</button>
     </div>
@@ -727,7 +727,7 @@
         <label class="li-meta" style="display:flex; gap:6px; align-items:center; margin-top:6px"><input type="checkbox" id="bulkOver" style="width:auto; min-height:0"> ทับรูปเดิม (ปกติข้ามของที่มีรูปแล้ว)</label>
         <div class="note" id="bulkState" style="margin-top:6px"></div>
       </div>
-      <div class="note" style="margin-top:10px">เวอร์ชัน 2.14 · อัปเดต 02/12/2026</div>
+      <div class="note" style="margin-top:10px">เวอร์ชัน 2.15 · อัปเดต 03/12/2026</div>
     </div>
   </header>
 
@@ -4540,7 +4540,7 @@
     var start = di;   // ชื่ออาจอยู่ก่อนหัว Item/Description (เช่น "1" / "SIZE:M18*1.5" / "Item/Description ซ่อม…") → เริ่มหลังหัว "No."
     for (i = di; i >= 0 && i >= di - 6; i--) if (/^No\.?$/i.test(T[i])){ start = i; break; }
     if (start < 0) return out;
-    var desc = [];
+    var desc = [], descStop = false;
     for (i = start + 1; i < T.length; i++){
       var t = T[i], q = t.match(/^Quantity\s*:?\s*([\d,]+\.\d{2})\s*([A-Za-zก-๙.]{1,8})?/i);
       if (q){
@@ -4552,10 +4552,12 @@
         if (l.total == null && l.qty != null && l.price != null) l.total = Math.round(l.qty * l.price * 100) / 100;
         if (!l.unit) l.flags.push('อ่านจำนวน/หน่วยไม่ครบ');
         if (l.qty != null && l.price != null && l.total != null && Math.abs(l.qty * l.price - l.total) > 0.05) l.flags.push('จำนวน×ราคา ไม่เท่ายอด');
-        out.push(l); desc = [];
+        out.push(l); desc = []; descStop = false;
         continue;
       }
       if (/^(Remark|Sub\s*total|Already|Delivery)/i.test(t) && out.length) break;
+      if (desc.length && /^(Remark|Already|Delivery|Si[gaq]n|\d{1,2}\s*[A-Z]{3}\s*\d{4}|\(?[A-Z ]*BAHT|ผู้สั่ง|ผู้ตรวจ|ผู้มีอ|Ordered|Checked|Authori|Purchase\s*Order|Request\s*Date|Page|Date$|Credit|เงื่อนไข|\d\.\s|PO\d{6,}|\d{1,2}\/\d{1,2}\/\d{4}|\d+\s*days)/i.test(t)) descStop = true;   // v2.15 ตรายาง/ลายเซ็น/หัวใบ ที่ OCR แทรกก่อน "Quantity" (PO2611082)
+      if (descStop) continue;
       if (/^(Unit\s*Price|Amount)\b/i.test(t) || /^[\d,]+\.\d{2}$/.test(t) || /^\d{1,2}$/.test(t)) continue;
       t = t.replace(/^\d{1,2}\s+(?=\D)/, '').replace(/^Item\s*\/?\s*Description\s*/i, '').trim();
       if (t) desc.push(t);
@@ -4588,6 +4590,14 @@
       names.push(t.replace(/^\d{1,2}\s+(?=\D)/, ''));
     }
     if (!items.length) return [];
+    var pre = [];   // v2.15 คอลัมน์ชื่อหลักที่ OCR อ่านมาก่อนหัว Item/Description
+    for (i = di - 1; i >= 0 && i >= di - 12; i--){
+      var tp = T[i];
+      if (/^\d{1,3}$/.test(tp)) continue;
+      if (/^(Page|ORIGINAL|No\.?$|Remark|Request|Credit|Date|Fax|Tel|Reference|Purchase|Supplier)|^\d+\s*\/\s*\d+$|^\d{1,2}\/\d{1,2}\/\d{4}|days$|^[\d,.\s-]+$/i.test(tp)) break;
+      pre.unshift(tp);
+    }
+    if (pre.length === items.length) items.forEach(function(it, k){ it.names = [pre[k]].concat(it.names); });
     var used = {};
     return items.map(function(it, j){
       var p = null, a = null;
