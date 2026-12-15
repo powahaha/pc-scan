@@ -694,7 +694,7 @@
     <div class="hrow">
       <h1 id="appTitle">สแกนเบิก-รับ วัสดุสิ้นเปลือง</h1>
       <span class="plant">โรงงาน 1</span>
-      <span class="ver" id="appVer">v2.15</span>
+      <span class="ver" id="appVer">v2.16</span>
       <a class="homebtn" id="homeBtn" hidden href="#">← เมนูหลัก</a>
       <button class="setbtn" id="setBtn" title="ตั้งค่า">ตั้งค่า</button>
     </div>
@@ -727,7 +727,7 @@
         <label class="li-meta" style="display:flex; gap:6px; align-items:center; margin-top:6px"><input type="checkbox" id="bulkOver" style="width:auto; min-height:0"> ทับรูปเดิม (ปกติข้ามของที่มีรูปแล้ว)</label>
         <div class="note" id="bulkState" style="margin-top:6px"></div>
       </div>
-      <div class="note" style="margin-top:10px">เวอร์ชัน 2.15 · อัปเดต 03/12/2026</div>
+      <div class="note" style="margin-top:10px">เวอร์ชัน 2.16 · อัปเดต 15/12/2026</div>
     </div>
   </header>
 
@@ -1730,6 +1730,7 @@
       +   '<div style="flex:1 1 120px"><label class="fld" for="rd">รอบ</label><select id="rd">'
       +     '<option>' + RNAME + '</option><option>ด่วนนอกรอบ</option></select></div>'
       + '</div>'
+      + (dir === 'เบิกออก' && pinOk && !DEPT_MODE ? hitEqBlock(it) : '')   // v2.16 เบิกของจากสต็อก → ขึ้นทะเบียนของใช้ประจำไลน์
       + '<div style="margin-top:12px"><label class="fld">ผู้ทำรายการ</label>'
       +   '<label class="pcchk"><input type="checkbox" id="whPC"' + (pcMode ? ' checked' : '') + '><span>' + OWN + ' จ่ายของ</span></label>'
       +   '<input type="text" id="wh" value="' + esc(who) + '" placeholder="ชื่อคนทำรายการ" autocomplete="off"'
@@ -1749,6 +1750,7 @@
     el('qp').addEventListener('click', function(){ step(1); });
     el('q_').addEventListener('input', function(){ qty = Math.max(0, +el('q_').value || 0); });
     el('save').addEventListener('click', save);
+    if (el('heqOn')) el('heqOn').addEventListener('change', function(){ hitEq = {sku: it.sku, on: this.checked, type: el('heqT') ? el('heqT').value : '', holder: el('heqH') ? el('heqH').value : '', sn: el('heqSn') ? el('heqSn').value : ''}; var dv = el('dep').value, rv = el('rd').value; renderHit(); el('dep').value = dv; el('rd').value = rv; });
     bindLocView(it);
     bindPhoto(it);
     bindLink(it);
@@ -2316,10 +2318,32 @@
     el('hit').scrollIntoView({block:'nearest', behavior:'smooth'});
   }
 
+  // v2.16 ขึ้นทะเบียนของใช้ตอนเบิกออก (ของใหม่เข้าไลน์ ไม่ได้แลกของเก่า)
+  var hitEq = {sku:'', on:false};
+  function hitEqBlock(it){
+    if (hitEq.sku !== it.sku) hitEq = {sku: it.sku, on: false};
+    var g = eqGuess(it.name + ' ' + (it.desc || '')), sp = stockPrice(it);
+    return '<div class="pricebox" style="margin-top:12px"><label class="li-meta" style="display:flex; gap:8px; align-items:center; font-size:14px; color:var(--ink)"><input type="checkbox" id="heqOn"' + (hitEq.on ? ' checked' : '') + ' style="width:auto; min-height:0"> 🧰 <b>ขึ้นทะเบียนเป็นของใช้ประจำไลน์</b></label>'
+      + (!hitEq.on ? '<div class="li-meta" style="margin-top:2px">' + (g.on ? 'ดูเหมือนเป็นเครื่องมือ — ' : '') + 'ติ๊กถ้าแผนกเอาไปใช้ประจำ (ไม่ได้แลกของเก่า) → ตัดสต็อก + ขึ้นทะเบียนเข้าแผนกที่เลือกในครั้งเดียว</div>'
+        : '<div class="row" style="gap:6px; margin-top:8px; flex-wrap:wrap"><select id="heqT" style="flex:1 1 140px">' + eqTypeOpts(hitEq.type || g.type || 'เครื่องมือไฟฟ้า') + '</select>'
+          + '<input type="text" id="heqH" value="' + esc(hitEq.holder || '') + '" placeholder="ผู้ถือ (ชื่อคนรับ)" autocomplete="off" style="flex:1 1 140px"></div>'
+          + '<input type="text" id="heqSn" value="' + esc(hitEq.sn || '') + '" placeholder="S/N (ถ้ามี)" autocomplete="off" style="margin-top:6px">'
+          + '<div class="li-meta" style="margin-top:6px">ชื่อ: ' + esc(it.name) + (sp != null ? ' · ราคา ' + baht(sp) : ' · ไม่มีราคาในสต็อก (ใส่ทีหลังในแท็บของใช้)') + ' · ต้องเลือก "แผนกที่เบิก" ด้านบน</div>') + '</div>';
+  }
   function save(){
     if (!sel) return;
     var q = +el('q_').value || 0;
     if (q <= 0){ toast('ใส่จำนวนก่อน', true); return; }
+    var eqItems = null;   // v2.16
+    if (dir === 'เบิกออก' && el('heqOn') && el('heqOn').checked){
+      var edp = el('dep').value || '';
+      if (!edp){ toast('ขึ้นทะเบียนของใช้ — เลือกแผนกที่เบิกก่อน', true); el('dep').focus(); return; }
+      if (q > 20 || q !== Math.round(q)){ toast('ขึ้นทะเบียนของใช้ได้ครั้งละ 1–20 ชิ้น (จำนวนเต็ม)', true); return; }
+      var esp = stockPrice(sel), td = ymd(new Date());
+      eqItems = [{name: sel.name, type: el('heqT') ? el('heqT').value : 'เครื่องมือช่าง', model: '', dept: edp, holder: (el('heqH') ? el('heqH').value : '').trim(),
+        price: esp != null ? Math.round(esp * 100) / 100 : '', since: td, date: td, sn: (el('heqSn') ? el('heqSn').value : '').trim(), qty: q,
+        note: 'เบิกจากสต็อก ' + sel.sku, src: 'เบิกจากสต็อก'}];
+    }
     var byWho;
     if (pcMode) byWho = 'PC';
     else {
@@ -2348,7 +2372,9 @@
     // v1.22 ปิดการ์ดทันที + โชว์กล่อง "บันทึกแล้ว" ค้างไว้ (เดิมการ์ดวาดใหม่ระหว่างรอส่ง ปุ่มบันทึกกลับมากดได้ → กดซ้ำ)
     lastDone = {rec: rec, unit: unit, st: 'send'};
     sel = null; qty = 1;
+    if (eqItems){ hitEq = {sku:'', on:false}; rec.note = '🧰 ขึ้นทะเบียนของใช้'; }
     addRecord(rec).then(function(){
+      if (eqItems) api({action:'eqadd', who:'PC', items: eqItems}).then(function(j){ takeServer(j); toast('🧰 ขึ้นทะเบียน ' + eqItems[0].name.slice(0, 24) + ' เข้า ' + eqItems[0].dept + ' แล้ว'); })['catch'](function(e){ toast('ตัดสต็อกแล้ว แต่ขึ้นทะเบียนของใช้ไม่สำเร็จ — ไปกด + เพิ่มของใช้เอง (' + ((e && e.message) || 'เช็คเน็ต') + ')', true); });
       if (lastDone && lastDone.rec.id === rec.id){
         lastDone.st = pending.some(function(r){ return r.id === rec.id; }) ? 'queue' : 'ok';
         renderHit();
