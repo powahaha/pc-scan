@@ -694,7 +694,7 @@
     <div class="hrow">
       <h1 id="appTitle">สแกนเบิก-รับ วัสดุสิ้นเปลือง</h1>
       <span class="plant">โรงงาน 1</span>
-      <span class="ver" id="appVer">v2.16</span>
+      <span class="ver" id="appVer">v2.17</span>
       <a class="homebtn" id="homeBtn" hidden href="#">← เมนูหลัก</a>
       <button class="setbtn" id="setBtn" title="ตั้งค่า">ตั้งค่า</button>
     </div>
@@ -727,7 +727,7 @@
         <label class="li-meta" style="display:flex; gap:6px; align-items:center; margin-top:6px"><input type="checkbox" id="bulkOver" style="width:auto; min-height:0"> ทับรูปเดิม (ปกติข้ามของที่มีรูปแล้ว)</label>
         <div class="note" id="bulkState" style="margin-top:6px"></div>
       </div>
-      <div class="note" style="margin-top:10px">เวอร์ชัน 2.16 · อัปเดต 15/12/2026</div>
+      <div class="note" style="margin-top:10px">เวอร์ชัน 2.17 · อัปเดต 15/12/2026</div>
     </div>
   </header>
 
@@ -2342,7 +2342,7 @@
       var esp = stockPrice(sel), td = ymd(new Date());
       eqItems = [{name: sel.name, type: el('heqT') ? el('heqT').value : 'เครื่องมือช่าง', model: '', dept: edp, holder: (el('heqH') ? el('heqH').value : '').trim(),
         price: esp != null ? Math.round(esp * 100) / 100 : '', since: td, date: td, sn: (el('heqSn') ? el('heqSn').value : '').trim(), qty: q,
-        note: 'เบิกจากสต็อก ' + sel.sku, src: 'เบิกจากสต็อก'}];
+        note: 'เบิกจากสต็อก ' + sel.sku, src: 'เบิกจากสต็อก', photo: sel.img || '', shop: sel.maker || ''}];   // v2.17 + รูปจากทะเบียนสต็อก + ร้าน
     }
     var byWho;
     if (pcMode) byWho = 'PC';
